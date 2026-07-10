@@ -1,15 +1,17 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from dotenv import load_dotenv
 from google import genai
+from dotenv import load_dotenv
+from dateutil import parser
 import os
 import json
-from datetime import datetime
 
 load_dotenv()
 
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+client = genai.Client(
+    api_key=os.getenv("GEMINI_API_KEY")
+)
 
 app = FastAPI()
 
@@ -26,38 +28,41 @@ class DynamicRequest(BaseModel):
     schema: dict
 
 
-def convert_value(value, typ):
+def convert_value(value, datatype):
+
     if value is None:
         return None
 
     try:
-        typ = typ.lower()
 
-        if typ == "string":
+        datatype = datatype.lower()
+
+        if datatype == "string":
             return str(value)
 
-        elif typ == "integer":
+        elif datatype == "integer":
             return int(value)
 
-        elif typ == "float":
+        elif datatype == "float":
             return float(value)
 
-        elif typ == "boolean":
+        elif datatype == "boolean":
             if isinstance(value, bool):
                 return value
             return str(value).lower() in ["true", "yes", "1"]
 
-        elif typ == "date":
-            return datetime.fromisoformat(str(value)).date().isoformat()
+        elif datatype == "date":
+            return parser.parse(str(value)).date().isoformat()
 
-        return value
+        else:
+            return value
 
     except:
         return None
 
 
 @app.get("/")
-def root():
+def home():
     return {"status": "API Running"}
 
 
@@ -65,25 +70,27 @@ def root():
 def dynamic_extract(req: DynamicRequest):
 
     prompt = f"""
-You are an information extraction system.
+Extract information from the text.
 
-Extract ONLY the fields defined in the schema.
+Return ONLY valid JSON.
 
 Text:
+
 {req.text}
 
 Schema:
+
 {json.dumps(req.schema, indent=2)}
 
 Rules:
 
-1. Return ONLY JSON.
-2. Return EXACTLY the schema keys.
-3. No extra keys.
-4. Missing values -> null.
-5. Dates must be YYYY-MM-DD.
-6. Integers and floats must be JSON numbers.
-7. Booleans must be true/false.
+1. Return EXACTLY the schema keys.
+2. Do NOT return extra keys.
+3. Missing values -> null.
+4. Dates -> YYYY-MM-DD.
+5. Integers -> JSON integer.
+6. Floats -> JSON number.
+7. Booleans -> true/false.
 8. No markdown.
 """
 
@@ -104,15 +111,15 @@ Rules:
 
         result = {}
 
-        for key, typ in req.schema.items():
+        for key, datatype in req.schema.items():
             result[key] = convert_value(
                 data.get(key),
-                typ
+                datatype
             )
 
         return result
 
-    except Exception:
+    except:
 
         result = {}
 
