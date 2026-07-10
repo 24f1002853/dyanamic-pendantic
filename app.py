@@ -119,11 +119,11 @@ Rules:
 
         return result
 
-    except:
+    
 
-        result = {}
-
-        for key in req.schema:
-            result[key] = None
-
-        return result
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {
+        "error": str(e)
+         }
